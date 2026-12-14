@@ -150,6 +150,7 @@ public class BookSearchEsImpl implements BookSearchService {
                         b.should(s -> s.match(m -> m
                                 .field("author.authorSuggest")
                                 .query(keyword)
+                                .operator(Operator.And) // 여러 단어 중 하나만 맞는 저자는 제외
                                 .boost(10.0F)
                         ));
 
@@ -167,11 +168,14 @@ public class BookSearchEsImpl implements BookSearchService {
 
 
                     // 초성 검색 (autocomplete analyzer 기반)
-                    b.should(s -> s.match(m -> m
-                            .field("titleChosung")
-                            .query(keyword)
-                            .boost(5.0F)
-                    ));
+                    if (searchTitle) {
+                        b.should(s -> s.match(m -> m
+                                .field("titleChosung")
+                                .query(keyword)
+                                .operator(Operator.And)
+                                .boost(5.0F)
+                        ));
+                    }
 
 
                     // 일반 매칭 (핵심 필드만!)
@@ -374,7 +378,7 @@ public class BookSearchEsImpl implements BookSearchService {
                             .publisher(bookdc.getPublisher())
                             .thumbnailUrl(bookdc.getThumbnailUrl())
                             .price(bookdc.getPrice())
-                            .score((double) hit.getScore())
+                            .score(toScore(hit.getScore()))
                             .categoryDepth2(bookdc.getCategoryDepth2())
                             .description(bookdc.getDescription())
                             .highlightDescription(highlightedDesc)
@@ -385,23 +389,11 @@ public class BookSearchEsImpl implements BookSearchService {
                             .build();
                 }).collect(Collectors.toList());
 
-        // 저품질 판단 및 추천 로직
-        double maxScore = searchHits.getMaxScore();
+        // 일치하는 도서가 없을 때만 추천 모드 실행
+        // 점수는 검색 필드와 정렬에 따라 달라지므로(정확도순이 아니면 계산되지 않음) 판단 기준으로 쓰지 않음
+        long finalTotalHits = searchHits.getTotalHits();
 
-        // 품질 판정: 결과가 없거나, 점수가 낮거나, 실제 매칭되는 단어가 없으면 추천 모드 실행
-        boolean isLowQuality = bookSearchList.isEmpty()
-                || Double.isNaN(maxScore)
-                || maxScore < 300.0;
-
-        // 임시 디버그 로그
-        log.warn("=== DEBUG keyword={} maxScore={} suggested={} totalHits={} firstTitle={}",
-                keyword, maxScore, esSuggestedKeyword, searchHits.getTotalHits(),
-                searchHits.getSearchHits().isEmpty() ? "없음" : searchHits.getSearchHits().get(0).getContent().getTitle()
-        );
-        long finalTotalHits;
-
-        if (bookSearchList.isEmpty() || isLowQuality) {
-
+        if (finalTotalHits == 0) {
 
             // Todo : 교정어가 있으면 재검색 후 반환
 
@@ -425,8 +417,6 @@ public class BookSearchEsImpl implements BookSearchService {
                     .withPageable(PageRequest.of(0, request.size()))
                     .build();
 
-            // 기존 저품질 결과 비우기
-            bookSearchList.clear();
             SearchHits<BookDocument> recoHits = elasticsearchOperations.search(recommendationQuery, BookDocument.class);
 
             // 추천 결과 매핑 (score는 0.0)
@@ -452,11 +442,6 @@ public class BookSearchEsImpl implements BookSearchService {
                                 .build();
                     }).collect(Collectors.toList());
 
-            // 추천 모드이므로 전체 결과 수는 0건으로 보냄
-            finalTotalHits = 0;
-        } else {
-            // [정상 모드]: 검색 결과 수 유지
-            finalTotalHits = searchHits.getTotalHits();
         }
 
         // 최종 반환 처리
@@ -465,7 +450,7 @@ public class BookSearchEsImpl implements BookSearchService {
         // BookSearchListResponse 생성 시 계산된 finalTotalHits를 직접 주입
         return new BookSearchListResponse(
                 pageResult,
-                finalTotalHits,      // 여기에 0이 들어가야 프론트에서 "결과 없음" 문구가 뜸
+                finalTotalHits,      // 0이면 프론트에서 "결과 없음" 문구와 추천 도서를 보여줌
                 keyword,
                 esSuggestedKeyword,
                 categoryBuckets
@@ -547,6 +532,11 @@ public class BookSearchEsImpl implements BookSearchService {
             errorLogger.error("event=SUGGEST_ERROR keyword={} message={}", keyword, e.getMessage(), e);
             return List.of();   // 에러 발생 시 빈 리스트 반환
         }
+    }
+
+    // 정확도순이 아니면 ES가 점수를 계산하지 않아 NaN이 내려옴
+    private Double toScore(float score) {
+        return Float.isNaN(score) ? null : (double) score;
     }
 
     private int getTypePriority(String type) {
