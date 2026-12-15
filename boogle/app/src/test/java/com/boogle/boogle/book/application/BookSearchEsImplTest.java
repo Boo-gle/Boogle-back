@@ -8,8 +8,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.elasticsearch.client.elc.NativeQuery;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.SearchHit;
 import org.springframework.data.elasticsearch.core.SearchHits;
@@ -35,11 +37,14 @@ class BookSearchEsImplTest {
     @Mock
     private LowQualityKeywordDailyService lowQualityKeywordDailyService;
 
+    private SearchBoostProperties boost;
+
     private BookSearchEsImpl bookSearchService;
 
     @BeforeEach
     void setUp() {
-        bookSearchService = new BookSearchEsImpl(elasticsearchOperations, lowQualityKeywordDailyService);
+        boost = new SearchBoostProperties();
+        bookSearchService = new BookSearchEsImpl(elasticsearchOperations, lowQualityKeywordDailyService, boost);
     }
 
     @Test
@@ -96,6 +101,47 @@ class BookSearchEsImplTest {
         assertThat(response.totalCount()).isEqualTo(5);
         assertThat(response.page().getContent()).isEmpty();
         verifySearchCount(1);
+    }
+
+    @Test
+    @DisplayName("설정한 가중치가 검색 쿼리에 들어간다")
+    void search_query_uses_configured_boost() {
+        boost.setTitleExact(7.0F);
+        boost.setAuthorMatch(0.5F);
+        stubSearch(searchHits(1, 1.0F, hit("자바 도서", 1.0F)));
+
+        bookSearchService.search(request("자바", "accuracy", 0));
+
+        List<co.elastic.clients.elasticsearch._types.query_dsl.Query> should = capturedQuery().bool().should();
+        assertThat(should).anySatisfy(q -> {
+            assertThat(q.isTerm()).isTrue();
+            assertThat(q.term().field()).isEqualTo("title.keyword");
+            assertThat(q.term().boost()).isEqualTo(7.0F);
+        });
+        assertThat(should).anySatisfy(q -> {
+            assertThat(q.isMatch()).isTrue();
+            assertThat(q.match().field()).isEqualTo("author");
+            assertThat(q.match().boost()).isEqualTo(0.5F);
+        });
+    }
+
+    @Test
+    @DisplayName("설정한 가중치가 자동완성 쿼리에 들어간다")
+    void suggestion_query_uses_configured_boost() {
+        boost.getSuggest().setTitlePrefix(4.5F);
+        boost.getSuggest().setAuthorPrefix(2.0F);
+        stubSearch(searchHits(0, Float.NaN));
+
+        bookSearchService.getSuggestions("자바");
+
+        assertThat(capturedQuery().bool().must().get(0).multiMatch().fields())
+                .containsExactly("title.suggest^4.5", "author^2");
+    }
+
+    private co.elastic.clients.elasticsearch._types.query_dsl.Query capturedQuery() {
+        ArgumentCaptor<Query> captor = ArgumentCaptor.forClass(Query.class);
+        verify(elasticsearchOperations).search(captor.capture(), eq(BookDocument.class));
+        return ((NativeQuery) captor.getValue()).getQuery();
     }
 
     private void stubSearch(SearchHits<BookDocument> hits) {
