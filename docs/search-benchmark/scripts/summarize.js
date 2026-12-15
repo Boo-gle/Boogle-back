@@ -1,4 +1,0 @@
-// results/latency.csv를 건수·방법별 중앙값/p95로 요약한다.
-const fs=require('fs');const R=fs.readFileSync(require('path').join(__dirname,'../results/latency.csv'),'utf8').trim().split('\n').slice(1).map(l=>l.split(','));const p=(a,q)=>{a=[...a].sort((x,y)=>x-y);return q===.5?(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):a[Math.ceil(q*a.length)-1]};
-console.log('행',R.length,'실패',R.filter(r=>r[6]!=='true').length);
-for(const d of['b65','b330','b650'])for(const v of['DB_포함','DB_제외','ES_포함','ES_제외']){const a=R.filter(r=>r[0]===d&&r[1]===v);const ms=x=>x.map(r=>+r[5]);console.log(d,v,'n',a.length,'p50',p(ms(a),.5).toFixed(1),'p95',p(ms(a),.95).toFixed(1),'| 1차/2차 p50',[1,2].map(q=>p(ms(a.filter(r=>r[3]==q)),.5).toFixed(1)).join('/'),'|',['여행','경제','한강','자바','파이썬','asdf'].map(k=>k+' '+p(ms(a.filter(r=>r[2]===k)),.5).toFixed(0)).join(' '))}

@@ -32,19 +32,3 @@ management:
 search:
   es:
     enabled: true
-  # 검색 필드별 가중치 (값을 바꾸면 재빌드 없이 재시작만으로 반영)
-  boost:
-    title-exact: 100       # 제목 전체 일치
-    title-phrase: 60       # 제목에 검색어 문구가 순서대로 포함
-    title-match: 30        # 제목 형태소에 검색어 단어가 모두 포함
-    title-chosung: 5       # 제목 초성 앞부분 일치
-    author-exact: 30       # 저자 이름 일치
-    author-phrase: 25      # 저자 이름이 순서대로 포함
-    author-prefix: 10      # 저자 이름 앞부분
-    author-match: 2        # 저자 형태소 (외래어 이름 과분절 대비 낮게)
-    publisher-exact: 10    # 출판사 이름 일치
-    description-match: 1   # 설명에 검색어 단어가 모두 포함
-    suggest:               # 자동완성
-      title-chosung: 5
-      title-prefix: 3
-      author-prefix: 2
