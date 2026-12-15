@@ -19,7 +19,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -36,7 +35,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -46,7 +44,6 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-@EnableConfigurationProperties(SearchBoostProperties.class)
 @ConditionalOnProperty(name = "search.es.enabled", havingValue = "true")
 @Slf4j
 public class BookSearchEsImpl implements BookSearchService {
@@ -54,9 +51,6 @@ public class BookSearchEsImpl implements BookSearchService {
     private final ElasticsearchOperations elasticsearchOperations;
 
     private final LowQualityKeywordDailyService lowQualityKeywordDailyService;
-
-    // 필드별 가중치 (application.yaml search.boost)
-    private final SearchBoostProperties boost;
 
     // 로거
     private static final Logger searchLogger = LoggerFactory.getLogger("SEARCH_FAILURE");
@@ -123,7 +117,7 @@ public class BookSearchEsImpl implements BookSearchService {
                         b.should(s -> s.term(t -> t
                                 .field("title.keyword")
                                 .value(keyword)
-                                .boost(boost.getTitleExact())
+                                .boost(100.0F)
                         ));
                     }
                     // 제목 안에 검색어 문구가 순서대로 그대로 들어있을 때
@@ -131,7 +125,7 @@ public class BookSearchEsImpl implements BookSearchService {
                         b.should(s -> s.matchPhrase(mp -> mp
                                 .field("title.raw")
                                 .query(keyword)
-                                .boost(boost.getTitlePhrase()) // 2순위 점수
+                                .boost(60.0F) // 2순위 점수
                         ));
                     }
 
@@ -141,7 +135,7 @@ public class BookSearchEsImpl implements BookSearchService {
                         b.should(s -> s.term(t -> t
                                 .field("author.keyword")
                                 .value(keyword)
-                                .boost(boost.getAuthorExact())
+                                .boost(30.0F)
                         ));
 
 
@@ -149,7 +143,7 @@ public class BookSearchEsImpl implements BookSearchService {
                         b.should(s -> s.matchPhrase(mp -> mp
                                 .field("author.raw")
                                 .query(keyword)
-                                .boost(boost.getAuthorPhrase())
+                                .boost(25.0F)
                         ));
 
                         // 이름의 앞 글자만 쳤을 때
@@ -157,7 +151,7 @@ public class BookSearchEsImpl implements BookSearchService {
                                 .field("author.authorSuggest")
                                 .query(keyword)
                                 .operator(Operator.And) // 여러 단어 중 하나만 맞는 저자는 제외
-                                .boost(boost.getAuthorPrefix())
+                                .boost(10.0F)
                         ));
 
 
@@ -168,7 +162,7 @@ public class BookSearchEsImpl implements BookSearchService {
                         b.should(s -> s.term(t -> t
                                 .field("publisher.keyword")
                                 .value(keyword)
-                                .boost(boost.getPublisherExact())
+                                .boost(10.0F)
                         ));
                     }
 
@@ -179,18 +173,24 @@ public class BookSearchEsImpl implements BookSearchService {
                                 .field("titleChosung")
                                 .query(keyword)
                                 .operator(Operator.And)
-                                .boost(boost.getTitleChosung())
+                                .boost(5.0F)
                         ));
                     }
 
 
                     // 일반 매칭 (핵심 필드만!)
+                    List<String> generalFields = new ArrayList<>();
+
+//                    if (searchTitle) generalFields.add("title^120.0");
+                    if (searchPublisher) generalFields.add("publisher^30.0");
+
+
                     if (searchTitle) {
                         b.should(s -> s.match(m -> m
                                 .field("title")
                                 .query(keyword)
                                 .operator(Operator.And)
-                                .boost(boost.getTitleMatch())
+                                .boost(30.0F)
                         ));
                     }
 
@@ -199,7 +199,7 @@ public class BookSearchEsImpl implements BookSearchService {
                                 .field("author")
                                 .query(keyword)
                                 .operator(Operator.And) // "카", "자바", "나"가 다 있어야 점수 부여
-                                .boost(boost.getAuthorMatch()) // 점수를 낮게 설정해서 제목 매칭을 방해하지 않게 함
+                                .boost(2.0F) // 점수를 낮게 설정해서 제목 매칭을 방해하지 않게 함
                         ));
                     }
                     // 설명 필드
@@ -208,7 +208,7 @@ public class BookSearchEsImpl implements BookSearchService {
                         b.should(s -> s.match(m -> m
                                 .field("description")
                                 .query(keyword)
-                                .boost(boost.getDescriptionMatch())
+                                .boost(1.0F)
                                 .minimumShouldMatch("100%") // 단어 누락은 허용하지 않음
                         ));
                     }
@@ -478,15 +478,13 @@ public class BookSearchEsImpl implements BookSearchService {
                             b.must(s -> s.matchPhrasePrefix(mpp -> mpp
                                     .field("titleChosung")
                                     .query(cleanKeyword)
-                                    .boost(boost.getSuggest().getTitleChosung())
+                                    .boost(5.0f)
                             ));
                         } else {
                             // 일반 검색은 제목 + 저자만
                             b.must(s -> s.multiMatch(mm -> mm
                                     .query(cleanKeyword)
-                                    .fields(
-                                            withBoost("title.suggest", boost.getSuggest().getTitlePrefix()),
-                                            withBoost("author", boost.getSuggest().getAuthorPrefix()))
+                                    .fields("title.suggest^3", "author^2")
                                     .type(TextQueryType.PhrasePrefix)
                             ));
                         }
@@ -539,11 +537,6 @@ public class BookSearchEsImpl implements BookSearchService {
     // 정확도순이 아니면 ES가 점수를 계산하지 않아 NaN이 내려옴
     private Double toScore(float score) {
         return Float.isNaN(score) ? null : (double) score;
-    }
-
-    // multi_match 필드 표기 "필드^가중치" (3.0 → "3"처럼 불필요한 소수점은 뺌)
-    private String withBoost(String field, float value) {
-        return field + "^" + new BigDecimal(Float.toString(value)).stripTrailingZeros().toPlainString();
     }
 
     private int getTypePriority(String type) {

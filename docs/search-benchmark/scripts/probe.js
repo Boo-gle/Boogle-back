@@ -1,3 +1,0 @@
-// 예열용: 검색어마다 설명 포함/제외로 한 번씩 요청해 결과 건수와 시간을 출력한다. 사용법: node probe.js <라벨> [검색어,...]
-const K=(process.argv[3]||'여행,경제,한강,자바,파이썬,asdf').split(',');
-(async()=>{for(const k of K)for(const c of['','title,author,publisher']){const u=new URLSearchParams({keyword:k});if(c)u.set('searchConditions',c);const t=performance.now();const r=await fetch('http://localhost:'+(process.env.APP_PORT||18090)+'/api/search?'+u);const d=await r.json();console.log(process.argv[2],k,c?'설명제외':'설명포함',r.status,'total',d.totalCount,'n',d.page?.content?.length,(performance.now()-t).toFixed(0)+'ms',(d.page?.content?.[0]?.title||'').slice(0,20))}})()
