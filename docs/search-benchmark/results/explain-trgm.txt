@@ -1,0 +1,78 @@
+--- trgm 자바 포함 COUNT
+Execution Time: 649.102 ms
+Execution Time: 626.526 ms
+  Buffers: shared hit=62511
+        Workers Launched: 2
+        Buffers: shared hit=62511
+              Buffers: shared hit=62511
+              ->  Parallel Seq Scan on books  (cost=0.00..26316.00 rows=968 width=8) (actual time=11.814..620.078 rows=107 loops=3)
+Execution Time: 626.813 ms
+--- trgm 자바 포함 LIST
+Execution Time: 122.409 ms
+Execution Time: 122.528 ms
+Execution Time: 127.004 ms
+--- trgm 자바 제외 COUNT
+Execution Time: 178.212 ms
+Execution Time: 177.356 ms
+  Buffers: shared hit=22191
+        Workers Launched: 2
+        Buffers: shared hit=22191
+              Buffers: shared hit=22191
+              ->  Parallel Seq Scan on books  (cost=0.00..25628.50 rows=34 width=8) (actual time=2.930..169.932 rows=69 loops=3)
+Execution Time: 176.654 ms
+--- trgm 자바 제외 LIST
+Execution Time: 35.885 ms
+Execution Time: 33.378 ms
+Execution Time: 33.365 ms
+--- trgm 파이썬 포함 COUNT
+Execution Time: 2.685 ms
+Execution Time: 2.542 ms
+  Buffers: shared hit=559
+  ->  Bitmap Heap Scan on books  (cost=85.99..480.03 rows=103 width=8) (actual time=0.231..2.672 rows=551 loops=1)
+        Buffers: shared hit=559
+              Buffers: shared hit=16
+              ->  Bitmap Index Scan on books_lower_lower1_lower2_lower3_idx  (cost=0.00..21.51 rows=33 width=0) (actual time=0.114..0.114 rows=505 loops=1)
+Execution Time: 2.792 ms
+--- trgm 파이썬 포함 LIST
+Execution Time: 3.456 ms
+Execution Time: 3.811 ms
+Execution Time: 4.242 ms
+--- trgm 파이썬 제외 COUNT
+Execution Time: 2.188 ms
+Execution Time: 2.409 ms
+  Buffers: shared hit=510
+  ->  Bitmap Heap Scan on books  (cost=64.49..375.83 rows=81 width=8) (actual time=0.177..2.218 rows=505 loops=1)
+        Buffers: shared hit=510
+              Buffers: shared hit=12
+              ->  Bitmap Index Scan on books_lower_lower1_lower2_lower3_idx  (cost=0.00..21.51 rows=33 width=0) (actual time=0.104..0.104 rows=505 loops=1)
+Execution Time: 2.333 ms
+--- trgm 파이썬 제외 LIST
+Execution Time: 3.247 ms
+Execution Time: 2.842 ms
+Execution Time: 2.932 ms
+--- trgm asdf 포함 COUNT
+Execution Time: 0.208 ms
+Execution Time: 0.184 ms
+  Buffers: shared hit=28
+  ->  Bitmap Heap Scan on books  (cost=154.86..548.90 rows=103 width=8) (actual time=0.114..0.115 rows=0 loops=1)
+        Buffers: shared hit=28
+              Buffers: shared hit=28
+              ->  Bitmap Index Scan on books_lower_lower1_lower2_lower3_idx  (cost=0.00..38.73 rows=33 width=0) (actual time=0.034..0.034 rows=0 loops=1)
+Execution Time: 0.213 ms
+--- trgm asdf 포함 LIST
+Execution Time: 0.262 ms
+Execution Time: 0.219 ms
+Execution Time: 0.212 ms
+--- trgm asdf 제외 COUNT
+Execution Time: 0.154 ms
+Execution Time: 0.145 ms
+  Buffers: shared hit=21
+  ->  Bitmap Heap Scan on books  (cost=116.14..427.49 rows=81 width=8) (actual time=0.073..0.073 rows=0 loops=1)
+        Buffers: shared hit=21
+              Buffers: shared hit=21
+              ->  Bitmap Index Scan on books_lower_lower1_lower2_lower3_idx  (cost=0.00..38.73 rows=33 width=0) (actual time=0.031..0.031 rows=0 loops=1)
+Execution Time: 0.163 ms
+--- trgm asdf 제외 LIST
+Execution Time: 0.181 ms
+Execution Time: 0.169 ms
+Execution Time: 0.180 ms
